@@ -1,4 +1,4 @@
--- FIX LAG BLOX KID (LocalScript / Client)
+-- FIX LAG BLOX KID (LocalScript / Client - Full Fixed + NoFog + AlwaysDay)
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local UIS = game:GetService("UserInputService")
@@ -7,7 +7,6 @@ local RunService = game:GetService("RunService")
 local KEY_REQUIRED = "baolasvegas"
 local player = Players.LocalPlayer
 local terrain = workspace:FindFirstChildOfClass("Terrain")
-
 local GRAY_MAP = Color3.fromRGB(120, 120, 120)
 local GRAY_CHAR = Color3.fromRGB(190, 190, 190)
 
@@ -21,8 +20,13 @@ local function set(inst, prop, value)
 		local current = inst[prop]
 		local s = saved[inst]
 		if current == value and not s then return end
-		if not s then s = {}; saved[inst] = s end
-		if s[prop] == nil then s[prop] = current end
+		if not s then
+			s = {}
+			saved[inst] = s
+		end
+		if s[prop] == nil then
+			s[prop] = current
+		end
 		inst[prop] = value
 	end)
 end
@@ -38,7 +42,7 @@ local function isCharacter(o)
 	local m = o:FindFirstAncestorOfClass("Model")
 	while m do
 		if m:FindFirstChildOfClass("Humanoid") then return true end
-		m = m:FindFirstAncestorOfClass("Model")
+		m = m.Parent and m.Parent:FindFirstAncestorOfClass("Model") or nil
 	end
 	return false
 end
@@ -78,11 +82,11 @@ local function makeBox(o)
 	box.Color = Color3.fromRGB(v, v, v)
 	box.Size, box.CFrame = size, o.CFrame
 	box.Parent = fx
-
 	proxies[o], hidden90[o] = box, true
 	boxCount += 1
 	refresh(o)
 end
+
 local function removeBox(o)
 	local box = proxies[o]
 	if box then
@@ -104,21 +108,18 @@ local function optimizePart(o)
 	set(o, "CastShadow", false)
 	set(o, "Reflectance", 0)
 	if level < 80 then return end
-
 	local material = original(o, "Material")
 	local glowing = material == Enum.Material.Neon or material == Enum.Material.ForceField
 	if level < 90 then
 		if not glowing then set(o, "Material", Enum.Material.SmoothPlastic) end
 		return
 	end
-
 	local char = isCharacter(o)
 	set(o, "Material", Enum.Material.SmoothPlastic)
 	set(o, "MaterialVariant", "")
 	set(o, "Color", char and GRAY_CHAR or GRAY_MAP)
 	if o:IsA("MeshPart") then set(o, "TextureID", "") end
 	if o:IsA("PartOperation") then set(o, "UsePartColor", true) end
-
 	if glowing and not o.CanCollide and not char then
 		hidden90[o] = true
 		refresh(o)
@@ -158,20 +159,13 @@ local function optimize(o)
 	elseif level >= 80 and o:IsA("SurfaceAppearance") then
 		set(o, "Parent", nil)
 	elseif level >= 90 then
-		if o:IsA("Decal") then
-			set(o, "Transparency", 1)
-		elseif o:IsA("SpecialMesh") then
-			set(o, "TextureId", "")
-		elseif o:IsA("Shirt") then
-			set(o, "ShirtTemplate", "")
-		elseif o:IsA("Pants") then
-			set(o, "PantsTemplate", "")
-		elseif o:IsA("ShirtGraphic") then
-			set(o, "Graphic", "")
-		elseif o:IsA("SurfaceGui") then
-			set(o, "Enabled", false)
-		elseif o:IsA("ForceField") then
-			set(o, "Visible", false)
+		if o:IsA("Decal") then set(o, "Transparency", 1)
+		elseif o:IsA("SpecialMesh") then set(o, "TextureId", "")
+		elseif o:IsA("Shirt") then set(o, "ShirtTemplate", "")
+		elseif o:IsA("Pants") then set(o, "PantsTemplate", "")
+		elseif o:IsA("ShirtGraphic") then set(o, "Graphic", "")
+		elseif o:IsA("SurfaceGui") then set(o, "Enabled", false)
+		elseif o:IsA("ForceField") then set(o, "Visible", false)
 		elseif o:IsA("Sky") then
 			set(o, "CelestialBodiesShown", false)
 			set(o, "StarCount", 0)
@@ -215,7 +209,6 @@ local function grayTerrain()
 		end)
 	end
 end
-
 local function batch(list, mine, fn)
 	local start = os.clock()
 	for _, item in ipairs(list) do
@@ -244,30 +237,26 @@ local function apply(newLevel, status)
 	level = 0
 	clearBoxes()
 	status.Text = "Đang xử lý..."
-
 	task.spawn(function()
 		local list = {}
 		for inst in pairs(saved) do table.insert(list, inst) end
 		if not batch(list, mine, restoreOne) then return end
-
 		if terrain then
 			for mat, color in pairs(savedTerrain) do
 				pcall(function() terrain:SetMaterialColor(mat, color) end)
 			end
 			table.clear(savedTerrain)
 		end
-
 		level = newLevel
 		if newLevel == 0 then
 			status.Text = "Đã khôi phục"
 			return
 		end
-
 		applyEnvironment()
 		if newLevel >= 90 then grayTerrain() end
 		if not batch(workspace:GetDescendants(), mine, optimize) then return end
 		if not batch(Lighting:GetDescendants(), mine, optimize) then return end
-		status.Text = "Đang bật: Fix " .. newLevel .. "%"
+		status.Text = "Đang bật: Fix " .. tostring(newLevel) .. "%"
 	end)
 end
 
@@ -288,13 +277,13 @@ RunService.Heartbeat:Connect(function()
 	local start = os.clock()
 	while head <= #queue and os.clock() - start < 0.002 do
 		local o = queue[head]
-		queue[head] = false
+		queue[head] = nil
 		head += 1
 		if o and o.Parent then optimize(o) end
-	end
-	if head > #queue then
-		table.clear(queue)
-		head = 1
+		if head > #queue then
+			table.clear(queue)
+			head = 1
+		end
 	end
 end)
 
@@ -316,6 +305,7 @@ task.spawn(function()
 	end
 end)
 
+-- Buff FPS (culling)
 local buff, buffToken = false, 0
 local list, known, index = {}, {}, 1
 
@@ -327,7 +317,7 @@ local function track(o)
 end
 
 local function check(o, camPos)
-	local hide = o:FindFirstAncestorWhichIsA("Accessory") ~= nil
+	local hide = o:FindFirstAncestorWhichIsA("Accessory") and true or false
 	if not hide then
 		local s = o.Size
 		hide = math.max(s.X, s.Y, s.Z) < 60 and (o.Position - camPos).Magnitude > 300 and not isCharacter(o)
@@ -404,43 +394,29 @@ task.spawn(function()
 	end
 end)
 
+-- Bầu trời + Xóa sương mù + Trời sáng (chống nháy)
 local rgb = Color3.fromRGB
 local THEMES = {
 	dark = {
-		name = "Trời tối đen",
-		clock = 0,
-		stars = 0,
-		fog = rgb(5, 5, 8),
-		fogStart = 40, fogEnd = 550,
-		ambient = rgb(35, 35, 45),
-		tint = rgb(180, 180, 200),
-		contrast = 0.15,
-		bodies = {},
+		name = "Trời tối đen", clock = 0, stars = 0,
+		fog = rgb(5, 5, 8), fogStart = 40, fogEnd = 550,
+		ambient = rgb(35, 35, 45), air = rgb(20, 20, 30), decay = rgb(10, 10, 18),
+		tint = rgb(180, 180, 200), contrast = 0.15, bodies = {},
 	},
 	sunset = {
-		name = "Hoàng hôn",
-		clock = 17.7,
-		stars = 120,
-		fog = rgb(225, 110, 65),
-		fogStart = 60, fogEnd = 850,
-		ambient = rgb(140, 85, 70),
-		air = rgb(255, 140, 80), decay = rgb(120, 45, 70),
-		tint = rgb(255, 210, 185),
-		contrast = 0.12,
+		name = "Hoàng hôn", clock = 17.7, stars = 120,
+		fog = rgb(225, 110, 65), fogStart = 60, fogEnd = 850,
+		ambient = rgb(140, 85, 70), air = rgb(255, 140, 80), decay = rgb(120, 45, 70),
+		tint = rgb(255, 210, 185), contrast = 0.12,
 		bodies = {
 			{ Vector3.new(-180, 130, -480), 110, rgb(255, 115, 45), 0.25 },
 		},
 	},
 	blood = {
-		name = "Trăng máu",
-		clock = 0,
-		stars = 900,
-		fog = rgb(95, 10, 15),
-		fogStart = 35, fogEnd = 520,
-		ambient = rgb(110, 18, 22),
-		air = rgb(190, 20, 25), decay = rgb(55, 0, 5),
-		tint = rgb(255, 120, 120),
-		contrast = 0.28,
+		name = "Trăng máu", clock = 0, stars = 900,
+		fog = rgb(95, 10, 15), fogStart = 35, fogEnd = 520,
+		ambient = rgb(110, 18, 22), air = rgb(190, 20, 25), decay = rgb(55, 0, 5),
+		tint = rgb(255, 120, 120), contrast = 0.28,
 		bodies = {
 			{ Vector3.new(-160, 190, -460), 125, rgb(235, 28, 32), 0 },
 			{ Vector3.new(-160, 190, -460), 175, rgb(140, 10, 15), 0.72 },
@@ -448,15 +424,10 @@ local THEMES = {
 		},
 	},
 	space = {
-		name = "Vũ trụ",
-		clock = 0,
-		stars = 5000,
-		fog = rgb(12, 8, 34),
-		fogStart = 70, fogEnd = 1100,
-		ambient = rgb(55, 45, 110),
-		air = rgb(75, 45, 165), decay = rgb(20, 12, 55),
-		tint = rgb(210, 195, 255),
-		contrast = 0.22,
+		name = "Vũ trụ", clock = 0, stars = 5000,
+		fog = rgb(12, 8, 34), fogStart = 70, fogEnd = 1100,
+		ambient = rgb(55, 45, 110), air = rgb(75, 45, 165), decay = rgb(20, 12, 55),
+		tint = rgb(210, 195, 255), contrast = 0.22,
 		bodies = {
 			{ Vector3.new(220, 195, -440), 115, rgb(135, 80, 255), 0.15 },
 			{ Vector3.new(-280, 230, -320), 85, rgb(65, 195, 255), 0.2 },
@@ -465,8 +436,11 @@ local THEMES = {
 	},
 }
 
-local theme, baseClock, baseFog, cloudsWere
+local themeKey, theme, baseClock, baseFog, cloudsWere
+local noFogEnabled, alwaysDayEnabled = false, false
 local removed, mine, bodies = {}, {}, {}
+local themeToken = 0
+
 local skyCC = Lighting:FindFirstChild("FL_SkyCC") or Instance.new("ColorCorrectionEffect")
 skyCC.Name = "FL_SkyCC"
 skyCC.Enabled = false
@@ -480,16 +454,28 @@ local function clearThemeFX()
 	table.clear(bodies)
 end
 
+local function applyFogClearNow()
+	Lighting.FogStart = 1e6
+	Lighting.FogEnd = 1e6
+	for _, obj in ipairs(Lighting:GetDescendants()) do
+		if obj:IsA("Atmosphere") and obj.Name:sub(1, 3) ~= "FL_" then
+			obj.Density = 0
+			obj.Haze = 0
+			obj.Glare = 0
+		end
+	end
+end
+
 local function updateSky()
 	for _, o in ipairs(Lighting:GetChildren()) do
 		if o.Name:sub(1, 3) ~= "FL_"
-			and ((o:IsA("Atmosphere") and (theme or level >= 90)) or (o:IsA("Sky") and theme)) then
+			and ((o:IsA("Atmosphere") and (theme or level >= 90 or noFogEnabled)) or (o:IsA("Sky") and theme)) then
 			removed[o] = true
 			o.Parent = nil
 		end
 	end
 	for o in pairs(removed) do
-		if not theme and (o:IsA("Sky") or level < 90) then
+		if not theme and not noFogEnabled and (o:IsA("Sky") or level < 90) then
 			removed[o] = nil
 			o.Parent = Lighting
 		end
@@ -497,21 +483,30 @@ local function updateSky()
 
 	if theme then
 		baseClock = baseClock or Lighting.ClockTime
-		Lighting.ClockTime = theme.clock
+		Lighting.ClockTime = alwaysDayEnabled and 14 or theme.clock
 		Lighting.Ambient = theme.ambient
 		Lighting.OutdoorAmbient = theme.ambient
-		Lighting.FogStart = theme.fogStart
-		Lighting.FogEnd = theme.fogEnd
-		Lighting.FogColor = theme.fog
 		skyCC.TintColor = theme.tint
 		skyCC.Contrast = theme.contrast
 		skyCC.Enabled = true
+		if noFogEnabled then
+			applyFogClearNow()
+		else
+			Lighting.FogStart = theme.fogStart
+			Lighting.FogEnd = theme.fogEnd
+			Lighting.FogColor = theme.fog
+		end
 	else
-		if baseClock then
+		if baseClock and not alwaysDayEnabled then
 			Lighting.ClockTime, baseClock = baseClock, nil
 		end
 		skyCC.Enabled = false
-		if level >= 90 then
+		if alwaysDayEnabled then
+			Lighting.ClockTime = 14
+		end
+		if noFogEnabled then
+			applyFogClearNow()
+		elseif level >= 90 then
 			baseFog = baseFog or { Lighting.FogStart, Lighting.FogEnd, Lighting.FogColor }
 			Lighting.FogStart, Lighting.FogEnd = 80, 900
 			Lighting.FogColor = rgb(170, 170, 175)
@@ -520,20 +515,23 @@ local function updateSky()
 			baseFog = nil
 		end
 	end
-
 	local clouds = terrain and terrain:FindFirstChildOfClass("Clouds")
 	if clouds then
-		if theme then
+		if theme or noFogEnabled then
 			if cloudsWere == nil then cloudsWere = clouds.Enabled end
 			clouds.Enabled = false
 		elseif cloudsWere ~= nil then
-			clouds.Enabled, cloudsWere = cloudsWere and level == 0, nil
+			clouds.Enabled = cloudsWere and level == 0
+			cloudsWere = nil
 		end
 	end
 end
+
 local function setTheme(key)
+	themeToken += 1
 	clearThemeFX()
-	theme = THEMES[key]
+	themeKey = key
+	theme = key and THEMES[key] or nil
 	if theme then
 		local sky = Instance.new("Sky")
 		sky.Name = "FL_Sky"
@@ -544,7 +542,7 @@ local function setTheme(key)
 		sky.Parent = Lighting
 		table.insert(mine, sky)
 
-		if theme.air then
+		if theme.air and not noFogEnabled then
 			local air = Instance.new("Atmosphere")
 			air.Name = "FL_Air"
 			air.Color = theme.air
@@ -574,18 +572,31 @@ local function setTheme(key)
 	updateSky()
 end
 
-RunService.RenderStepped:Connect(function()
+-- 1 loop duy nhất: bám sky bodies mượt + đồng bộ nhẹ (không tạo loop chồng)
+local skySyncAcc = 0
+RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
-	if not cam then return end
-	for _, b in ipairs(bodies) do
-		b[1].CFrame = CFrame.new(cam.CFrame.Position + b[2])
+	if cam and #bodies > 0 then
+		local pos = cam.CFrame.Position
+		for _, b in ipairs(bodies) do
+			b[1].CFrame = CFrame.new(pos + b[2])
+		end
+	end
+	skySyncAcc += dt
+	if skySyncAcc < 0.75 then return end
+	skySyncAcc = 0
+	if alwaysDayEnabled and (Lighting.ClockTime < 6 or Lighting.ClockTime > 18) then
+		Lighting.ClockTime = 14
+	end
+	if noFogEnabled and Lighting.FogEnd < 5e5 then
+		applyFogClearNow()
+	end
+	if theme then
+		updateSky()
 	end
 end)
 
-task.spawn(function()
-	while task.wait(0.5) do updateSky() end
-end)
-
+-- ESP
 local espEnabled = false
 local espGuis = {}
 
@@ -602,7 +613,6 @@ local function ensureEspForPlayer(plr)
 	local char = plr.Character
 	local root = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart"))
 	if not root then return end
-
 	clearEspForPlayer(plr)
 
 	local bb = Instance.new("BillboardGui")
@@ -659,9 +669,7 @@ Players.PlayerAdded:Connect(function(plr)
 		end
 	end)
 end)
-
 Players.PlayerRemoving:Connect(clearEspForPlayer)
-
 for _, plr in ipairs(Players:GetPlayers()) do
 	if plr ~= player then
 		plr.CharacterAdded:Connect(function()
@@ -673,6 +681,7 @@ for _, plr in ipairs(Players:GetPlayers()) do
 	end
 end
 
+-- UI
 local playerGui = player:WaitForChild("PlayerGui")
 local function make(class, props, parent)
 	local o = Instance.new(class)
@@ -680,12 +689,10 @@ local function make(class, props, parent)
 	o.Parent = parent
 	return o
 end
-
 local function round(o, r)
 	make("UICorner", { CornerRadius = UDim.new(0, r) }, o)
 	return o
 end
-
 local function applyRedBlackTheme(frame, radius, thickness)
 	round(frame, radius)
 	make("UIGradient", {
@@ -708,8 +715,8 @@ local gui = make("ScreenGui", {
 	ResetOnSpawn = false,
 	DisplayOrder = 100,
 }, playerGui)
-local isUnlocked = false
 
+local isUnlocked = false
 local keyFrame = make("Frame", {
 	Size = UDim2.fromOffset(280, 160),
 	Position = UDim2.new(0.5, -140, 0.5, -80),
@@ -718,80 +725,38 @@ local keyFrame = make("Frame", {
 }, gui)
 applyRedBlackTheme(keyFrame, 12, 2)
 
-make("Frame", {
-	Size = UDim2.new(1, 0, 0, 3),
-	Position = UDim2.fromOffset(0, 0),
-	BackgroundColor3 = rgb(255, 50, 60),
-	BorderSizePixel = 0,
-}, keyFrame)
-
-make("TextLabel", {
-	Size = UDim2.new(1, -16, 0, 28),
-	Position = UDim2.fromOffset(8, 10),
-	BackgroundTransparency = 1,
-	Text = "NHẬP KEY - FIX LAG BLOX KID",
-	TextColor3 = rgb(255, 225, 225),
-	Font = Enum.Font.GothamBlack,
-	TextSize = 14,
-}, keyFrame)
+make("Frame", { Size = UDim2.new(1, 0, 0, 3), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = rgb(255, 50, 60), BorderSizePixel = 0 }, keyFrame)
+make("TextLabel", { Size = UDim2.new(1, -16, 0, 28), Position = UDim2.fromOffset(8, 10), BackgroundTransparency = 1, Text = "NHẬP KEY - FIX LAG BLOX KID", TextColor3 = rgb(255, 225, 225), Font = Enum.Font.GothamBlack, TextSize = 14 }, keyFrame)
 
 local keyBox = make("TextBox", {
-	Size = UDim2.new(1, -24, 0, 36),
-	Position = UDim2.fromOffset(12, 46),
-	BackgroundColor3 = rgb(26, 14, 16),
-	Text = "",
-	PlaceholderText = "Nhập key...",
-	PlaceholderColor3 = rgb(175, 120, 125),
-	TextColor3 = Color3.new(1, 1, 1),
-	Font = Enum.Font.GothamBold,
-	TextSize = 14,
-	ClearTextOnFocus = false,
+	Size = UDim2.new(1, -24, 0, 36), Position = UDim2.fromOffset(12, 46),
+	BackgroundColor3 = rgb(26, 14, 16), Text = "", PlaceholderText = "Nhập key...",
+	PlaceholderColor3 = rgb(175, 120, 125), TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.GothamBold, TextSize = 14, ClearTextOnFocus = false,
 }, keyFrame)
 round(keyBox, 8)
-make("UIStroke", {
-	Thickness = 1,
-	Color = rgb(160, 35, 45),
-	ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-}, keyBox)
+make("UIStroke", { Thickness = 1, Color = rgb(160, 35, 45), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, keyBox)
 
 local keyMsg = make("TextLabel", {
-	Size = UDim2.new(1, -24, 0, 18),
-	Position = UDim2.fromOffset(12, 86),
-	BackgroundTransparency = 1,
-	Text = "",
-	TextColor3 = rgb(255, 95, 95),
-	Font = Enum.Font.Gotham,
-	TextSize = 12,
+	Size = UDim2.new(1, -24, 0, 18), Position = UDim2.fromOffset(12, 86),
+	BackgroundTransparency = 1, Text = "", TextColor3 = rgb(255, 95, 95),
+	Font = Enum.Font.Gotham, TextSize = 12,
 }, keyFrame)
 
 local keyBtn = make("TextButton", {
-	Size = UDim2.new(1, -24, 0, 34),
-	Position = UDim2.fromOffset(12, 110),
-	BackgroundColor3 = rgb(195, 32, 44),
-	Text = "Xác nhận",
-	TextColor3 = Color3.new(1, 1, 1),
-	Font = Enum.Font.GothamBold,
-	TextSize = 13,
+	Size = UDim2.new(1, -24, 0, 34), Position = UDim2.fromOffset(12, 110),
+	BackgroundColor3 = rgb(195, 32, 44), Text = "Xác nhận",
+	TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 13,
 }, keyFrame)
 round(keyBtn, 8)
 
 local logo = make("TextButton", {
-	Size = UDim2.fromOffset(58, 58),
-	Position = UDim2.new(0, 12, 0.35, 0),
-	BackgroundColor3 = Color3.fromRGB(25, 25, 30),
-	Text = "--\nFPS",
-	TextColor3 = Color3.new(1, 1, 1),
-	Font = Enum.Font.GothamBlack,
-	TextSize = 17,
-	Visible = false,
+	Size = UDim2.fromOffset(58, 58), Position = UDim2.new(0, 12, 0.35, 0),
+	BackgroundColor3 = Color3.fromRGB(25, 25, 30), Text = "--\nFPS",
+	TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize = 17, Visible = false,
 }, gui)
 round(logo, 29)
-
-local stroke = make("UIStroke", {
-	Thickness = 3,
-	Color = Color3.new(1, 1, 1),
-	ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-}, logo)
+local stroke = make("UIStroke", { Thickness = 3, Color = Color3.new(1, 1, 1), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, logo)
 
 local frames, last = 0, os.clock()
 RunService.RenderStepped:Connect(function()
@@ -799,7 +764,7 @@ RunService.RenderStepped:Connect(function()
 	local now = os.clock()
 	if now - last >= 0.5 then
 		local fps = math.floor(frames / (now - last) + 0.5)
-		logo.Text = fps .. "\nFPS"
+		logo.Text = tostring(fps) .. "\nFPS"
 		stroke.Color = fps >= 50 and Color3.fromRGB(60, 220, 90)
 			or fps >= 30 and Color3.fromRGB(255, 200, 40)
 			or Color3.fromRGB(255, 70, 70)
@@ -808,19 +773,14 @@ RunService.RenderStepped:Connect(function()
 end)
 
 local menu = make("Frame", {
-	Size = UDim2.fromOffset(264, 312),
+	Size = UDim2.fromOffset(264, 392),
 	BackgroundColor3 = rgb(18, 10, 12),
 	Visible = false,
 	ClipsDescendants = true,
 }, gui)
 applyRedBlackTheme(menu, 14, 2)
 
-local header = make("Frame", {
-	Size = UDim2.new(1, 0, 0, 34),
-	Position = UDim2.fromOffset(0, 0),
-	BackgroundColor3 = rgb(150, 20, 30),
-	BorderSizePixel = 0,
-}, menu)
+local header = make("Frame", { Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = rgb(150, 20, 30), BorderSizePixel = 0 }, menu)
 make("UIGradient", {
 	Rotation = 0,
 	Color = ColorSequence.new({
@@ -828,26 +788,12 @@ make("UIGradient", {
 		ColorSequenceKeypoint.new(1, rgb(70, 10, 16)),
 	}),
 }, header)
-
-make("TextLabel", {
-	Size = UDim2.new(1, -16, 1, 0),
-	Position = UDim2.fromOffset(8, 0),
-	BackgroundTransparency = 1,
-	Text = "FIX LAG BLOX KID",
-	TextColor3 = Color3.new(1, 1, 1),
-	TextStrokeTransparency = 0.45,
-	Font = Enum.Font.GothamBlack,
-	TextSize = 15,
-}, header)
+make("TextLabel", { Size = UDim2.new(1, -16, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, Text = "FIX LAG BLOX KID", TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0.45, Font = Enum.Font.GothamBlack, TextSize = 15 }, header)
 
 local status = make("TextLabel", {
-	Size = UDim2.new(1, -16, 0, 26),
-	Position = UDim2.fromOffset(8, 280),
-	BackgroundTransparency = 1,
-	Text = "Chưa bật",
-	TextColor3 = rgb(255, 200, 200),
-	Font = Enum.Font.GothamBold,
-	TextSize = 13,
+	Size = UDim2.new(1, -16, 0, 26), Position = UDim2.fromOffset(8, 360),
+	BackgroundTransparency = 1, Text = "Chưa bật", TextColor3 = rgb(255, 200, 200),
+	Font = Enum.Font.GothamBold, TextSize = 13,
 }, menu)
 
 local count = 0
@@ -859,15 +805,11 @@ local function button(text, action, accent)
 		BackgroundColor3 = accent and rgb(145, 24, 34) or rgb(34, 18, 22),
 		TextColor3 = Color3.new(1, 1, 1),
 		Font = Enum.Font.GothamBold,
-		TextSize = 13,
+		TextSize = 12,
 	}, menu)
 	count += 1
 	round(b, 8)
-	make("UIStroke", {
-		Thickness = 1,
-		Color = accent and rgb(255, 75, 85) or rgb(165, 36, 46),
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-	}, b)
+	make("UIStroke", { Thickness = 1, Color = accent and rgb(255, 75, 85) or rgb(165, 36, 46), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
 	b.Activated:Connect(function() action(b) end)
 	return b
 end
@@ -876,18 +818,38 @@ button("Fix 70%", function() apply(70, status) end)
 button("Fix 80%", function() apply(80, status) end)
 button("Fix 90%", function() apply(90, status) end)
 
-local buffButton = button("Buff FPS: TẮT", function(b)
+local buffButton
+buffButton = button("Buff FPS: TẮT", function(b)
 	setBuff(not buff)
 	b.Text = buff and "Buff FPS: BẬT" or "Buff FPS: TẮT"
 end)
 
 for _, key in ipairs({ "dark", "sunset", "blood", "space" }) do
-	button(THEMES[key].name, function() setTheme(key) end)
+	button(THEMES[key].name, function()
+		alwaysDayEnabled = false
+		setTheme(key)
+	end)
 end
-
 button("Trời gốc", function() setTheme(nil) end)
 
-local espButton = button("ESP: TẮT", function(b)
+local fogButton
+fogButton = button("Xóa sương: TẮT", function(b)
+	noFogEnabled = not noFogEnabled
+	b.Text = noFogEnabled and "Xóa sương: BẬT" or "Xóa sương: TẮT"
+	updateSky()
+end)
+
+local dayButton
+dayButton = button("Trời sáng: TẮT", function(b)
+	alwaysDayEnabled = not alwaysDayEnabled
+	b.Text = alwaysDayEnabled and "Trời sáng: BẬT" or "Trời sáng: TẮT"
+	if alwaysDayEnabled then
+		Lighting.ClockTime = 14
+	end
+	updateSky()
+end)
+local espButton
+espButton = button("ESP: TẮT", function(b)
 	setEsp(not espEnabled)
 	b.Text = espEnabled and "ESP: BẬT" or "ESP: TẮT"
 end)
@@ -897,6 +859,10 @@ button("Khôi phục", function()
 	buffButton.Text = "Buff FPS: TẮT"
 	setEsp(false)
 	espButton.Text = "ESP: TẮT"
+	noFogEnabled = false
+	fogButton.Text = "Xóa sương: TẮT"
+	alwaysDayEnabled = false
+	dayButton.Text = "Trời sáng: TẮT"
 	apply(0, status)
 	setTheme(nil)
 end, true)
@@ -917,14 +883,13 @@ local function placeMenu()
 	local p = logo.AbsolutePosition - gui.AbsolutePosition
 	local x = p.X + 66
 	if x + 264 > screen.X then x = p.X - 272 end
-	local y = math.clamp(p.Y, 0, math.max(0, screen.Y - 312))
+	local y = math.clamp(p.Y, 0, math.max(0, screen.Y - 392))
 	menu.Position = UDim2.fromOffset(x, y)
 end
 
 logo.InputBegan:Connect(function(input)
 	if not isUnlocked then return end
-	if input.UserInputType == Enum.UserInputType.MouseButton1
-		or input.UserInputType == Enum.UserInputType.Touch then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragInput, moved = input, false
 		startInput, startPos = input.Position, logo.Position
 	end
@@ -933,8 +898,7 @@ end)
 UIS.InputChanged:Connect(function(input)
 	if not dragInput then return end
 	local same = input == dragInput
-		or (dragInput.UserInputType == Enum.UserInputType.MouseButton1
-			and input.UserInputType == Enum.UserInputType.MouseMovement)
+		or (dragInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)
 	if not same then return end
 	local d = input.Position - startInput
 	if d.Magnitude > 8 then moved = true end
